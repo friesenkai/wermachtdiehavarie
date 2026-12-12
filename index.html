@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>die</title>
+<meta name="claude:search" content="Eine minimalistische Anzeige mit dem kleinen Wort die und einer riesigen Ziffer von 1 bis 8 in Arial. Die Zahl wird über einen separaten Anmeldebereich geändert.">
+<style>
+:root{--bg:#fff;--fg:#000;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#fff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--fg:#fff;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Arial,Helvetica,sans-serif}
+section{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+[hidden]{display:none!important}
+#wort{font-size:1.5rem}
+#zahl{font-size:min(70vh,90vw);font-weight:bold;line-height:1}
+input,button{font:16px Arial,Helvetica,sans-serif;padding:10px 12px;border:1px solid var(--fg);border-radius:6px;background:var(--bg);color:var(--fg)}
+input{width:220px}
+button{cursor:pointer}
+#zahlen{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:240px}
+#zahlen button{width:52px;height:52px;font-size:22px}
+button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+#zugang{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));border:0;opacity:.25;font-size:18px}
+#zugang:hover,#zugang:focus-visible{opacity:1}
+p{margin:0;min-height:1.2em}
+</style>
+</head>
+<body>
+<section id="anzeige">
+  <div id="wort">die</div>
+  <div id="zahl" aria-live="polite"></div>
+  <button id="zugang" type="button" aria-label="Admin-Zugang">⚙</button>
+</section>
+<section id="login" hidden>
+  <input id="name" placeholder="Username" aria-label="Username" autocapitalize="none" autocomplete="off">
+  <input id="pw" type="password" placeholder="Passwort" aria-label="Passwort" autocomplete="off">
+  <button id="anmelden" type="button">Anmelden</button>
+  <button class="zurueck" type="button">Zurück zur Anzeige</button>
+  <p id="fehler" role="alert"></p>
+</section>
+<section id="admin" hidden>
+  <div id="zahlen"></div>
+  <p id="status" role="status"></p>
+  <button class="zurueck" type="button">Verlassen</button>
+</section>
+<script>
+const $ = id => document.getElementById(id);
+const zeigeBereich = id => ['anzeige','login','admin'].forEach(s => $(s).hidden = s !== id);
+
+function zeige(n) {
+  $('zahl').textContent = n;
+  [...$('zahlen').children].forEach((b, i) => b.setAttribute('aria-pressed', i + 1 === n));
+}
+function oeffneLogin() {
+  $('name').value = $('pw').value = $('fehler').textContent = '';
+  zeigeBereich('login');
+}
+function verlassen() {
+  if (location.hash) location.hash = '';
+  zeigeBereich('anzeige');
+}
+function anmelden() {
+  if ($('name').value.trim() === 'dispo' && $('pw').value === 'dispo') {
+    $('status').textContent = '';
+    zeigeBereich('admin');
+  } else $('fehler').textContent = 'Username oder Passwort ist falsch.';
+}
+for (let n = 1; n <= 8; n++) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = n;
+  b.onclick = () => {
+    try {
+      localStorage.setItem('zahl', n);
+      $('status').textContent = 'Gespeichert.';
+    } catch { $('status').textContent = 'Der Browser erlaubt kein Speichern.'; }
+    zeige(n);
+  };
+  $('zahlen').append(b);
+}
+$('zugang').onclick = oeffneLogin;
+$('anmelden').onclick = anmelden;
+$('login').onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') anmelden(); };
+document.querySelectorAll('.zurueck').forEach(b => b.onclick = verlassen);
+addEventListener('hashchange', () => location.hash === '#admin' ? oeffneLogin() : zeigeBereich('anzeige'));
+if (location.hash === '#admin') oeffneLogin();
+function laden() {
+  let n = 1;
+  try { n = Number(localStorage.getItem('zahl')); } catch {}
+  zeige(Number.isInteger(n) && n >= 1 && n <= 8 ? n : 1);
+}
+addEventListener('storage', laden);
+laden();
+</script>
+</body>
+</html>
