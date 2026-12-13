@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>die</title>
+<title>Wer macht die Havarie?</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
-<meta name="claude:search" content="Eine minimalistische Anzeige mit dem kleinen Wort die und einer riesigen Ziffer von 1 bis 8 in Arial. Die Zahl wird über einen separaten Anmeldebereich geändert.">
+<meta name="claude:search" content="Eine minimalistische Anzeige mit dem kleinen Wort die und einer riesigen Ziffer in Arial, die den Schnittplatz von 1 bis 8 für die Havarie anzeigt. Der Schnittplatz wird über einen separaten Anmeldebereich geändert.">
 <style>
 :root{--bg:#fff;--fg:#000;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#fff;color-scheme:dark}}
@@ -17,22 +17,27 @@ body{background:var(--bg);color:var(--fg);font-family:Arial,Helvetica,sans-serif
 section{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
 [hidden]{display:none!important}
 #wort{font-size:1.5rem}
-#zahl{font-size:min(65vh,90vw);font-weight:bold;line-height:1}
+#zahl{font-size:min(52vh,90vw);font-weight:bold;line-height:1}
 input,button{font:16px Arial,Helvetica,sans-serif;padding:10px 12px;border:1px solid var(--fg);border-radius:6px;background:var(--bg);color:var(--fg)}
 input{width:220px}
 button{cursor:pointer}
-#zahlen{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:240px}
-#zahlen button{width:52px;height:52px;font-size:22px}
+.zahlen{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:240px}
+.zahlen button{width:52px;height:52px;font-size:22px}
 button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 #zugang{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));border:0;opacity:.25;font-size:18px}
 #zugang:hover,#zugang:focus-visible{opacity:1}
-p{margin:0;min-height:1.2em}
+p{margin:0;min-height:1.2em;padding:0 8px}
+#hinweis{font-size:1.25rem}
+#hinweis{font-weight:bold}
+#admin{height:auto;min-height:100%}
+#tage{display:flex;flex-direction:column;align-items:center;gap:16px}
 </style>
 </head>
 <body>
 <section id="anzeige">
   <div id="wort">die</div>
   <div id="zahl" aria-live="polite">–</div>
+  <p id="hinweis"></p>
   <p id="zeit"></p>
   <button id="zugang" type="button" aria-label="Admin-Zugang">⚙</button>
 </section>
@@ -44,7 +49,7 @@ p{margin:0;min-height:1.2em}
   <p id="fehler" role="alert"></p>
 </section>
 <section id="admin" hidden>
-  <div id="zahlen"></div>
+  <div id="tage"></div>
   <p id="status" role="status"></p>
   <button class="zurueck" type="button">Verlassen</button>
 </section>
@@ -67,9 +72,50 @@ async function api(pfad, body) {
 const $ = id => document.getElementById(id);
 const zeigeBereich = id => ['anzeige','login','admin'].forEach(s => $(s).hidden = s !== id);
 
-function zeige(n) {
-  $('zahl').textContent = n;
-  [...$('zahlen').children].forEach((b, i) => b.setAttribute('aria-pressed', i + 1 === n));
+const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+const alsDatum = iso => new Date(iso + 'T12:00:00Z');
+const format = (iso, opt) => alsDatum(iso).toLocaleDateString('de-DE', { timeZone: 'UTC', ...opt });
+const wochentag = iso => format(iso, { weekday: 'long' });
+const datum = iso => format(iso, { day: '2-digit', month: '2-digit', year: 'numeric' });
+const plusTage = (iso, n) => new Date(alsDatum(iso).getTime() + n * 864e5).toISOString().slice(0, 10);
+
+// Freitag: heute, Samstag, Sonntag. Samstag: heute und Sonntag. Sonst nur heute.
+function planbareTage() {
+  const h = heute(), wt = alsDatum(h).getUTCDay();
+  const anzahl = wt === 5 ? 3 : wt === 6 ? 2 : 1;
+  return Array.from({ length: anzahl }, (_, i) => plusTage(h, i));
+}
+
+async function zeigeTage() {
+  const tage = planbareTage();
+  const zeilen = await api('plan?select=tag,zahl&tag=in.(' + tage.join(',') + ')');
+  $('tage').replaceChildren(...tage.map((tag, i) => {
+    const block = document.createElement('div');
+    const titel = document.createElement('p');
+    const reihe = document.createElement('div');
+    const gesetzt = zeilen.find(z => z.tag === tag)?.zahl;
+    titel.textContent = 'Schnittplatz für ' + (i === 0 ? 'heute, ' : '') + wochentag(tag) + ', ' + datum(tag) + (gesetzt ? '' : ' (noch offen)');
+    reihe.className = 'zahlen';
+    for (let n = 1; n <= 8; n++) {
+      const k = document.createElement('button');
+      k.type = 'button';
+      k.textContent = n;
+      k.setAttribute('aria-pressed', n === gesetzt);
+      k.onclick = () => speichern(tag, n);
+      reihe.append(k);
+    }
+    block.append(titel, reihe);
+    return block;
+  }));
+}
+
+async function speichern(tag, n) {
+  try {
+    if (!await api('rpc/setze_tag', { ...zugangsdaten, p_tag: tag, p_zahl: n })) throw 0;
+    await zeigeTage();
+    await laden();
+    $('status').textContent = 'Gespeichert: ' + wochentag(tag) + ' → Schnittplatz ' + n;
+  } catch { $('status').textContent = 'Nicht gespeichert. Bitte noch einmal versuchen.'; }
 }
 function oeffneLogin() {
   $('name').value = $('pw').value = $('fehler').textContent = '';
@@ -83,25 +129,13 @@ function verlassen() {
 function anmelden() {
   const daten = { p_user: $('name').value.trim(), p_pass: $('pw').value };
   $('fehler').textContent = '';
-  api('rpc/setze_zahl', daten).then(ok => {
+  api('rpc/setze_tag', daten).then(ok => {
     if (!ok) { $('fehler').textContent = 'Username oder Passwort ist falsch.'; return; }
     zugangsdaten = daten;
     $('pw').value = $('status').textContent = '';
     zeigeBereich('admin');
+    zeigeTage().catch(() => $('status').textContent = 'Keine Verbindung zur Datenbank.');
   }).catch(() => $('fehler').textContent = 'Keine Verbindung zur Datenbank.');
-}
-for (let n = 1; n <= 8; n++) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = n;
-  b.onclick = async () => {
-    try {
-      if (!await api('rpc/setze_zahl', { ...zugangsdaten, p_zahl: n })) throw 0;
-      await laden();
-      $('status').textContent = 'Gespeichert.';
-    } catch { $('status').textContent = 'Nicht gespeichert. Bitte noch einmal versuchen.'; }
-  };
-  $('zahlen').append(b);
 }
 $('zugang').onclick = oeffneLogin;
 $('anmelden').onclick = anmelden;
@@ -110,13 +144,18 @@ document.querySelectorAll('.zurueck').forEach(b => b.onclick = verlassen);
 addEventListener('hashchange', () => location.hash === '#admin' ? oeffneLogin() : zeigeBereich('anzeige'));
 if (location.hash === '#admin') oeffneLogin();
 async function laden() {
+  const h = heute();
   try {
-    const [d] = await api('stand?select=zahl,geaendert');
-    zeige(d.zahl);
-    $('zeit').textContent = 'Letzte Änderung: ' + new Date(d.geaendert).toLocaleString('de-DE',
-      { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr';
+    const [d] = await api('plan?select=zahl,geaendert&tag=eq.' + h);
+    $('zahl').textContent = d ? d.zahl : '–';
+    $('hinweis').textContent = d ? 'Dieser Schnittplatz übernimmt heute, ' + wochentag(h) + ', die Havarie.'
+      : 'Für heute wurde noch kein Schnittplatz festgelegt.';
+    $('zeit').textContent = d ? 'Letzte Änderung: ' + new Date(d.geaendert).toLocaleString('de-DE',
+      { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : '';
   } catch {
-    $('zeit').textContent = 'Keine Verbindung – Anzeige möglicherweise veraltet.';
+    $('zahl').textContent = '–';
+    $('hinweis').textContent = '';
+    $('zeit').textContent = 'Keine Verbindung zur Datenbank.';
   }
 }
 laden();
