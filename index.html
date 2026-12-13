@@ -105,6 +105,21 @@ async function zeigeTage() {
       reihe.append(k);
     }
     block.append(titel, reihe);
+    if (gesetzt) {
+      const weg = document.createElement('button');
+      weg.type = 'button';
+      weg.textContent = 'Platz löschen';
+      weg.style.cssText = 'display:block;margin:8px auto 0';
+      weg.onclick = async () => {
+        try {
+          if (!await api('rpc/loesche_tag', { ...zugangsdaten, p_tag: tag })) throw 0;
+          await zeigeTage();
+          await laden();
+          $('status').textContent = 'Gelöscht: ' + wochentag(tag);
+        } catch { $('status').textContent = 'Nicht gelöscht. Bitte noch einmal versuchen.'; }
+      };
+      block.append(weg);
+    }
     return block;
   }));
 }
