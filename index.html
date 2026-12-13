@@ -14,7 +14,7 @@ body{background:var(--bg);color:var(--fg);font-family:Arial,Helvetica,sans-serif
 section{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
 [hidden]{display:none!important}
 #wort{font-size:1.5rem}
-#zahl{font-size:min(70vh,90vw);font-weight:bold;line-height:1}
+#zahl{font-size:min(65vh,90vw);font-weight:bold;line-height:1}
 input,button{font:16px Arial,Helvetica,sans-serif;padding:10px 12px;border:1px solid var(--fg);border-radius:6px;background:var(--bg);color:var(--fg)}
 input{width:220px}
 button{cursor:pointer}
@@ -29,7 +29,8 @@ p{margin:0;min-height:1.2em}
 <body>
 <section id="anzeige">
   <div id="wort">die</div>
-  <div id="zahl" aria-live="polite"></div>
+  <div id="zahl" aria-live="polite">–</div>
+  <p id="zeit"></p>
   <button id="zugang" type="button" aria-label="Admin-Zugang">⚙</button>
 </section>
 <section id="login" hidden>
@@ -45,6 +46,21 @@ p{margin:0;min-height:1.2em}
   <button class="zurueck" type="button">Verlassen</button>
 </section>
 <script>
+// HIER eure Werte aus Supabase eintragen:
+const URL_DB = 'https://lqjzzcyasujvhwvnofhs.supabase.co';
+const KEY = 'sb_publishable_AeBptJA9Dx35Dr3wyqSXQA_9Tw6KxXh';
+
+let zugangsdaten = null;
+async function api(pfad, body) {
+  const r = await fetch(URL_DB + '/rest/v1/' + pfad, {
+    method: body ? 'POST' : 'GET',
+    headers: { apikey: KEY, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+    cache: 'no-store'
+  });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
 const $ = id => document.getElementById(id);
 const zeigeBereich = id => ['anzeige','login','admin'].forEach(s => $(s).hidden = s !== id);
 
@@ -57,25 +73,30 @@ function oeffneLogin() {
   zeigeBereich('login');
 }
 function verlassen() {
+  zugangsdaten = null;
   if (location.hash) location.hash = '';
   zeigeBereich('anzeige');
 }
 function anmelden() {
-  if ($('name').value.trim() === 'dispo' && $('pw').value === 'dispo') {
-    $('status').textContent = '';
+  const daten = { p_user: $('name').value.trim(), p_pass: $('pw').value };
+  $('fehler').textContent = '';
+  api('rpc/setze_zahl', daten).then(ok => {
+    if (!ok) { $('fehler').textContent = 'Username oder Passwort ist falsch.'; return; }
+    zugangsdaten = daten;
+    $('pw').value = $('status').textContent = '';
     zeigeBereich('admin');
-  } else $('fehler').textContent = 'Username oder Passwort ist falsch.';
+  }).catch(() => $('fehler').textContent = 'Keine Verbindung zur Datenbank.');
 }
 for (let n = 1; n <= 8; n++) {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = n;
-  b.onclick = () => {
+  b.onclick = async () => {
     try {
-      localStorage.setItem('zahl', n);
+      if (!await api('rpc/setze_zahl', { ...zugangsdaten, p_zahl: n })) throw 0;
+      await laden();
       $('status').textContent = 'Gespeichert.';
-    } catch { $('status').textContent = 'Der Browser erlaubt kein Speichern.'; }
-    zeige(n);
+    } catch { $('status').textContent = 'Nicht gespeichert. Bitte noch einmal versuchen.'; }
   };
   $('zahlen').append(b);
 }
@@ -85,13 +106,18 @@ $('login').onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INP
 document.querySelectorAll('.zurueck').forEach(b => b.onclick = verlassen);
 addEventListener('hashchange', () => location.hash === '#admin' ? oeffneLogin() : zeigeBereich('anzeige'));
 if (location.hash === '#admin') oeffneLogin();
-function laden() {
-  let n = 1;
-  try { n = Number(localStorage.getItem('zahl')); } catch {}
-  zeige(Number.isInteger(n) && n >= 1 && n <= 8 ? n : 1);
+async function laden() {
+  try {
+    const [d] = await api('stand?select=zahl,geaendert');
+    zeige(d.zahl);
+    $('zeit').textContent = 'Letzte Änderung: ' + new Date(d.geaendert).toLocaleString('de-DE',
+      { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr';
+  } catch {
+    $('zeit').textContent = 'Keine Verbindung – Anzeige möglicherweise veraltet.';
+  }
 }
-addEventListener('storage', laden);
 laden();
+setInterval(laden, 10000);
 </script>
 </body>
 </html>
