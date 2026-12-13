@@ -161,12 +161,12 @@ if (location.hash === '#admin') oeffneLogin();
 async function laden() {
   const h = heute();
   try {
-    const [d] = await api('plan?select=zahl,geaendert&tag=eq.' + h);
+    const [d] = await api('plan?select=zahl,geaendert,von&tag=eq.' + h);
     $('zahl').textContent = d ? d.zahl : '–';
     $('hinweis').textContent = d ? 'Dieser Schnittplatz übernimmt heute, ' + wochentag(h) + ', die Havarie.'
       : 'Für ' + wochentag(h) + ' wurde noch kein Schnittplatz festgelegt.';
     $('zeit').textContent = d ? 'Letzte Änderung: ' + new Date(d.geaendert).toLocaleString('de-DE',
-      { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : '';
+      { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' + (d.von ? ' von ' + d.von : '') : '';
   } catch {
     $('zahl').textContent = '–';
     $('hinweis').textContent = '';
