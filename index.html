@@ -149,7 +149,7 @@ async function laden() {
     const [d] = await api('plan?select=zahl,geaendert&tag=eq.' + h);
     $('zahl').textContent = d ? d.zahl : '–';
     $('hinweis').textContent = d ? 'Dieser Schnittplatz übernimmt heute, ' + wochentag(h) + ', die Havarie.'
-      : 'Für heute wurde noch kein Schnittplatz festgelegt.';
+      : 'Für ' + wochentag(h) + ' wurde noch kein Schnittplatz festgelegt.';
     $('zeit').textContent = d ? 'Letzte Änderung: ' + new Date(d.geaendert).toLocaleString('de-DE',
       { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : '';
   } catch {
